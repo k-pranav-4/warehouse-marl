@@ -18,3 +18,14 @@ logs/
 
 # OS
 .DS_Store
+
+# Trained model checkpoints
+checkpoints/
+*.pt
+*.pth
+
+# TensorBoard outputs
+tensorboard/
+
+# Python test cache
+.pytest_cache/

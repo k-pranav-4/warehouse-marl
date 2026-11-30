@@ -1,4 +1,7 @@
 
+from environment.robot import Robot
+from environment.rewards import RewardFunction
+from environment.observations import ObservationBuilder
 class Warehouse:
 
     def __init__(self):
@@ -6,12 +9,10 @@ class Warehouse:
         # Warehouse dimensions
         self.width = 12
         self.height = 12
-
-        # Number of robots
         self.num_robots = 4
 
-        # Robot starting positions: (x, y)
-        self.positions = {
+        # Robot starting positions
+        self.start_positions = {
             "robot_0": (1, 1),
             "robot_1": (1, 10),
             "robot_2": (10, 1),
@@ -26,12 +27,40 @@ class Warehouse:
             "robot_3": (1, 1)
         }
 
+        # Pickup locations
+        self.pickup_positions = {
+            "robot_0": (3, 3),
+            "robot_1": (3, 8),
+            "robot_2": (8, 3),
+            "robot_3": (8, 8)
+        }
+
+        # Task statistics
+        self.total_pickups = 0
+        self.total_deliveries = 0
+
+
+        # Create individual robot objects
+        
+        self.robots = {}
+
+        for robot_id in self.start_positions:
+
+            self.robots[robot_id] = Robot(
+                robot_id,
+                self.start_positions[robot_id],
+                self.goals[robot_id],
+                self.pickup_positions[robot_id]
+            )
+
+
         # Storage rack obstacles
         self.walls = set()
 
         for y in range(1, 11):
 
             if y not in (3, 8):
+
                 self.walls.add((4, y))
                 self.walls.add((7, y))
 
@@ -44,52 +73,140 @@ class Warehouse:
             4: (-1, 0)    # Left
         }
 
+        # Global simulation step counter
+        self.step_count = 0
+        self.reward_function = RewardFunction()
+    
+        self.last_rewards = {
+            robot_id: 0.0
+            for robot_id in self.robots
+        }
+
+        self.episode_reward = 0.0
+                # Observation system
+        self.observation_builder = ObservationBuilder(
+            radius=2
+        )
+
+        self.observation_size = (
+            self.observation_builder.observation_size
+        )
+
+        self.action_size = len(self.actions)
+
+        self.global_state_size = len(
+            self.observation_builder.get_global_state(self)
+        )
+    @property
+    def positions(self):
+
+        return {
+            robot_id: robot.position
+            for robot_id, robot in self.robots.items()
+        }
+
+    
     def reset(self):
 
-        self.positions = {
-            "robot_0": (1, 1),
-            "robot_1": (1, 10),
-            "robot_2": (10, 1),
-            "robot_3": (10, 10)
+        for robot in self.robots.values():
+            robot.reset()
+
+        self.step_count = 0
+        self.total_pickups = 0
+        self.total_deliveries = 0
+
+        self.episode_reward = 0.0
+
+        self.last_rewards = {
+            robot_id: 0.0
+            for robot_id in self.robots
         }
 
         return self.positions
 
+
+
+    
     def step(self, actions):
 
-        # Calculate proposed positions
-        proposed = {}
+        # Validate supplied actions
+        for robot_id, action in actions.items():
 
-        for robot, action in actions.items():
-
-            if robot not in self.positions:
-                raise ValueError(f"Unknown robot: {robot}")
+            if robot_id not in self.robots:
+                raise ValueError(
+                    f"Unknown robot: {robot_id}"
+                )
 
             if action not in self.actions:
-                raise ValueError(f"Invalid action: {action}")
+                raise ValueError(
+                    f"Invalid action: {action}"
+                )
 
-            x, y = self.positions[robot]
+        self.step_count += 1
+
+        old_positions = self.positions
+        proposed = {}
+        
+        old_targets = {}
+        old_distances = {}
+        old_safety_metrics = {}
+        previously_delivered = {}
+
+        for robot_id, robot in self.robots.items():
+
+            old_targets[robot_id] = (
+                robot.get_current_target()
+            )
+
+            old_distances[robot_id] = (
+                robot.distance_to_target()
+            )
+
+            old_safety_metrics[robot_id] = (
+                robot.get_safety_metrics()
+            )
+
+            previously_delivered[robot_id] = (
+                robot.delivered
+            )
+
+        # Phase 1: Calculate proposed movements
+        for robot_id, robot in self.robots.items():
+
+            action = actions.get(robot_id, 0)
+
+            x, y = robot.position
             dx, dy = self.actions[action]
 
-            new_position = (x + dx, y + dy)
+            nx, ny = x + dx, y + dy
 
-            nx, ny = new_position
+            new_position = (nx, ny)
 
-            # Check warehouse boundaries
-            if not (0 <= nx < self.width and
-                    0 <= ny < self.height):
+            # Boundary violation
+            if not (
+                0 <= nx < self.width
+                and 0 <= ny < self.height
+            ):
+
+                robot.register_boundary_violation()
 
                 new_position = (x, y)
 
-            # Check storage racks
-            if new_position in self.walls:
+            # Obstacle violation
+            elif new_position in self.walls:
+
+                robot.register_obstacle_violation()
 
                 new_position = (x, y)
 
-            proposed[robot] = new_position
+            proposed[robot_id] = new_position
 
-        # Check conflicts between robots
+        # Phase 2: Detect conflicts
         blocked = set()
+
+        vertex_conflicts = set()
+        edge_conflicts = set()
+        occupancy_conflicts = set()
 
         for robot_a in proposed:
 
@@ -101,36 +218,143 @@ class Warehouse:
                 pos_a = proposed[robot_a]
                 pos_b = proposed[robot_b]
 
-                # Two robots cannot occupy the same cell
+                old_a = old_positions[robot_a]
+                old_b = old_positions[robot_b]
+
+                # Vertex conflict
                 if pos_a == pos_b:
-                    blocked.add(robot_a)
-                    blocked.add(robot_b)
 
-                # Prevent direct position swapping
-                old_a = self.positions[robot_a]
-                old_b = self.positions[robot_b]
+                    blocked.update([robot_a, robot_b])
 
+                    if pos_a != old_a:
+                        vertex_conflicts.add(robot_a)
+
+                    if pos_b != old_b:
+                        vertex_conflicts.add(robot_b)
+
+                # Edge conflict
                 if pos_a == old_b and pos_b == old_a:
-                    blocked.add(robot_a)
-                    blocked.add(robot_b)
 
-        # Conservative occupancy rule:
-        # A robot cannot enter a cell currently
-        # occupied by another robot.
-        for robot, new_position in proposed.items():
+                    blocked.update([robot_a, robot_b])
 
-            for other_robot, old_position in self.positions.items():
+                    edge_conflicts.update(
+                        [robot_a, robot_b]
+                    )
 
-                if robot != other_robot and new_position == old_position:
-                    blocked.add(robot)
+        # Conservative occupancy rule
+        for robot_id, new_position in proposed.items():
 
-        # Apply movements
-        for robot in proposed:
+            for other_id, old_position in old_positions.items():
 
-            if robot not in blocked:
-                self.positions[robot] = proposed[robot]
+                if (
+                    robot_id != other_id
+                    and new_position == old_position
+                ):
+
+                    blocked.add(robot_id)
+                    occupancy_conflicts.add(robot_id)
+
+        # Phase 3: Record safety metrics
+        for robot_id in vertex_conflicts:
+
+            self.robots[
+                robot_id
+            ].register_vertex_conflict()
+
+        for robot_id in edge_conflicts:
+
+            self.robots[
+                robot_id
+            ].register_edge_conflict()
+
+        for robot_id in occupancy_conflicts:
+
+            self.robots[
+                robot_id
+            ].register_occupancy_conflict()
+
+        # Phase 4: Apply safe movements
+        for robot_id, robot in self.robots.items():
+
+            if robot_id in blocked:
+
+                if proposed[robot_id] != old_positions[robot_id]:
+
+                    robot.register_collision()
+
+                robot.move(old_positions[robot_id])
+
+            else:
+
+                robot.move(proposed[robot_id])
+        
+        
+        # Phase 5: Update task states
+        task_events = {}
+
+        for robot_id, robot in self.robots.items():
+
+            event = robot.update_task()
+
+            task_events[robot_id] = event
+
+            if event == "pickup":
+                self.total_pickups += 1
+
+            elif event == "delivery":
+                self.total_deliveries += 1
+
+        # Phase 6: Calculate rewards
+        for robot_id, robot in self.robots.items():
+
+            tx, ty = old_targets[robot_id]
+            x, y = robot.position
+
+            new_distance = (
+                abs(x - tx) + abs(y - ty)
+            )
+
+            previous = old_safety_metrics[robot_id]
+            current = robot.get_safety_metrics()
+
+            collision = (
+                current["collision_attempts"]
+                > previous["collision_attempts"]
+            )
+
+            obstacle = (
+                current["obstacle_violations"]
+                > previous["obstacle_violations"]
+            )
+
+            boundary = (
+                current["boundary_violations"]
+                > previous["boundary_violations"]
+            )
+
+            reward = self.reward_function.calculate(
+                old_distance=old_distances[robot_id],
+                new_distance=new_distance,
+                event=task_events[robot_id],
+                collision=collision,
+                obstacle=obstacle,
+                boundary=boundary,
+                already_delivered=previously_delivered[
+                    robot_id
+                ]
+            )
+
+            robot.add_reward(reward)
+
+            self.last_rewards[robot_id] = reward
+
+        self.episode_reward += sum(
+            self.last_rewards.values()
+        )
 
         return self.positions
+
+
 
     def render(self):
 
@@ -144,12 +368,25 @@ class Warehouse:
             grid[y][x] = "#"
 
         # Draw destinations
-        for robot, (x, y) in self.goals.items():
+        for robot_id, (x, y) in self.goals.items():
             grid[y][x] = "G"
 
+        
+        # Draw pending pickup locations
+        for robot in self.robots.values():
+
+            if robot.task_state == "GO_TO_PICKUP":
+
+                x, y = robot.pickup_position
+
+                grid[y][x] = "P"
+
         # Draw robots
-        for robot, (x, y) in self.positions.items():
-            grid[y][x] = robot[-1]
+        for robot_id, robot in self.robots.items():
+
+            x, y = robot.position
+
+            grid[y][x] = robot_id[-1]
 
         print("\nWarehouse:")
 
@@ -158,9 +395,104 @@ class Warehouse:
 
         print()
 
+    
     def all_delivered(self):
 
         return all(
-            self.positions[robot] == self.goals[robot]
-            for robot in self.positions
+            robot.delivered
+            for robot in self.robots.values()
+        )
+
+
+    def print_robot_status(self):
+
+        print("\nRobot Status:")
+
+        for robot in self.robots.values():
+
+            print(
+                f"{robot.robot_id} | "
+                f"Position: {robot.position} | "
+                f"Goal: {robot.goal} | "
+                f"Distance: {robot.distance_to_goal()} | "
+                f"Collisions: {robot.collision_count} | "
+                f"Idle: {robot.idle_steps} | "
+                f"Reward: {robot.total_reward:.2f}"
+            )
+
+    
+    def get_safety_metrics(self):
+
+        metrics = {
+            "collision_attempts": 0,
+            "vertex_conflicts": 0,
+            "edge_conflicts": 0,
+            "obstacle_violations": 0,
+            "boundary_violations": 0,
+            "occupancy_conflicts": 0,
+            "distance_travelled": 0,
+            "simulation_steps": self.step_count
+        }
+
+        for robot in self.robots.values():
+
+            robot_metrics = robot.get_safety_metrics()
+
+            for key, value in robot_metrics.items():
+
+                metrics[key] += value
+
+            metrics["distance_travelled"] += (
+                robot.distance_travelled
+            )
+
+        return metrics
+    
+    def get_task_metrics(self):
+
+        return {
+            "total_pickups": self.total_pickups,
+            "total_deliveries": self.total_deliveries,
+            "pending_deliveries": (
+                self.num_robots - self.total_deliveries
+            ),
+            "completion_rate": (
+                self.total_deliveries / self.num_robots
+            )
+        }
+    
+    def get_reward_metrics(self):
+
+        return {
+
+            "last_rewards": self.last_rewards.copy(),
+
+            "individual_rewards": {
+                robot_id: robot.total_reward
+                for robot_id, robot in self.robots.items()
+            },
+
+            "episode_reward": self.episode_reward,
+
+            "mean_robot_reward": (
+                self.episode_reward / self.num_robots
+            )
+        }
+    
+    def get_observation(self, robot_id):
+
+        return self.observation_builder.get_observation(
+            self, robot_id
+        )
+
+    def get_observations(self):
+
+        return self.observation_builder.get_all_observations(
+            self
+        )
+
+    def get_global_state(self):
+
+        return self.observation_builder.get_global_state(
+            self
         )
