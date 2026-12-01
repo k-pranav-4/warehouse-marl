@@ -1,6 +1,8 @@
 from environment.robot import Robot
 from environment.rewards import RewardFunction
 from environment.observations import ObservationBuilder
+from environment.navigation import shortest_path_distance
+
 class Warehouse:
 
     def __init__(self):
@@ -75,6 +77,9 @@ class Warehouse:
         # Global simulation step counter
         self.step_count = 0
         self.reward_function = RewardFunction()
+
+        # Navigation reward configuration
+        self.navigation_reward_mode = "manhattan"
     
         self.last_rewards = {
             robot_id: 0.0
@@ -168,7 +173,34 @@ class Warehouse:
             previously_delivered[robot_id] = (
                 robot.delivered
             )
+        # Snapshot navigation obstacles before movement.
+        navigation_obstacles = {}
 
+        if self.navigation_reward_mode == "bfs":
+
+            for robot_id, robot in self.robots.items():
+
+                if robot.delivered:
+                    continue
+
+                navigation_obstacles[robot_id] = (
+                    frozenset(
+                        self.walls
+                        | self.get_package_obstacles(robot_id)
+                    )
+                )
+
+                old_distances[robot_id] = (
+                    shortest_path_distance(
+                        start=robot.position,
+                        target=old_targets[robot_id],
+                        width=self.width,
+                        height=self.height,
+                        obstacles=navigation_obstacles[
+                            robot_id
+                        ]
+                    )
+                )
         # Completed robots must remain stationary.
         actions = actions.copy()
 
@@ -321,6 +353,22 @@ class Warehouse:
             new_distance = (
                 abs(x - tx) + abs(y - ty)
             )
+            
+             # Obstacle-aware navigation progress.
+            if (
+                self.navigation_reward_mode == "bfs"
+                and not previously_delivered[robot_id]
+            ):
+
+                new_distance = shortest_path_distance(
+                    start=robot.position,
+                    target=old_targets[robot_id],
+                    width=self.width,
+                    height=self.height,
+                    obstacles=navigation_obstacles[
+                        robot_id
+                    ]
+                )
 
             previous = old_safety_metrics[robot_id]
             current = robot.get_safety_metrics()

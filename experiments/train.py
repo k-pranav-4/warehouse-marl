@@ -224,10 +224,14 @@ def train(args):
 
         "reward_type": "mean_team_reward",
 
+        "navigation_reward_mode": args.reward_shaping,
+
         "safety_shield": False,
         "active_agent_masking": True,
         "dynamic_package_obstacles": True,
         "completed_robot_stationary": True
+
+        
     }
 
     # Separate experiment outputs
@@ -275,6 +279,9 @@ def train(args):
     env = WarehouseRLEnv(
         max_steps=args.max_steps
     )
+    env.env.navigation_reward_mode = (
+        config["navigation_reward_mode"]
+    )
 
     actor = Actor(
         observation_size=env.observation_size,
@@ -320,7 +327,10 @@ def train(args):
     start_time = time.perf_counter()
 
     print("\nStarting MAPPO training")
-
+    print(
+        "Navigation reward:",
+        config["navigation_reward_mode"]
+    )
     print("-" * 65)
 
     print("Device:", mappo.device)
@@ -646,7 +656,13 @@ def main():
         type=str,
         required=True
     )
-
+    parser.add_argument(
+        "--reward-shaping",
+        type=str,
+        choices=["manhattan", "bfs"],
+        default="manhattan",
+        help="Navigation distance used for progress rewards"
+    )
     args = parser.parse_args()
 
     if min(
