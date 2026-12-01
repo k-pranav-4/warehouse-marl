@@ -1,4 +1,3 @@
-
 from environment.robot import Robot
 from environment.rewards import RewardFunction
 from environment.observations import ObservationBuilder
@@ -83,7 +82,7 @@ class Warehouse:
         }
 
         self.episode_reward = 0.0
-                # Observation system
+        # Observation system
         self.observation_builder = ObservationBuilder(
             radius=2
         )
@@ -170,6 +169,15 @@ class Warehouse:
                 robot.delivered
             )
 
+        # Completed robots must remain stationary.
+        actions = actions.copy()
+
+        for robot_id, robot in self.robots.items():
+
+            if robot.delivered:
+
+                actions[robot_id] = 0
+
         # Phase 1: Calculate proposed movements
         for robot_id, robot in self.robots.items():
 
@@ -192,8 +200,8 @@ class Warehouse:
 
                 new_position = (x, y)
 
-            # Obstacle violation
-            elif new_position in self.walls:
+            # Storage rack or unassigned package violation
+            elif self.is_obstacle(new_position, robot_id):
 
                 robot.register_obstacle_violation()
 
@@ -375,7 +383,8 @@ class Warehouse:
         # Draw pending pickup locations
         for robot in self.robots.values():
 
-            if robot.task_state == "GO_TO_PICKUP":
+            if (robot.task_state == "GO_TO_PICKUP"
+                and robot.pickup_position is not None):
 
                 x, y = robot.pickup_position
 
@@ -495,4 +504,31 @@ class Warehouse:
 
         return self.observation_builder.get_global_state(
             self
+        )
+
+    def get_package_obstacles(self, robot_id):
+
+        obstacles = set()
+
+        for other_id, robot in self.robots.items():
+
+            if other_id == robot_id:
+                continue
+
+            if (
+                robot.task_state == "GO_TO_PICKUP"
+                and robot.pickup_position is not None
+            ):
+
+                obstacles.add(robot.pickup_position)
+
+        return obstacles
+
+    def is_obstacle(self, position, robot_id):
+
+        return (
+            position in self.walls
+            or position in self.get_package_obstacles(
+                robot_id
+            )
         )

@@ -48,6 +48,7 @@ class RewardFunction:
         if collision:
             reward += self.collision_penalty
 
+        # Both racks and unassigned pending packages use this penalty.
         if obstacle:
             reward += self.obstacle_penalty
 

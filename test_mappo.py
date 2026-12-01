@@ -318,7 +318,10 @@ else:
 print("Empty buffer protection test passed")
 
 
-print("\nAll 15 MAPPO tests passed!")
+assert metrics["active_agent_transitions"] == int(data["active_masks"].sum())
+assert metrics["active_agent_transitions"] + metrics["inactive_agent_transitions"] == metrics["agent_transitions"]
+print("Active transition accounting passed")
+print("\nAll 16 MAPPO tests passed!")
 
 
 print("\nMAPPO training statistics:")

@@ -50,14 +50,18 @@ while not env.is_done():
         dtype=torch.float32
     )
 
-    # Collect experiences without storing
-    # a computational graph.
+    # Capture activity BEFORE the transition, including delivery actions.
+    active_mask = torch.tensor(
+        [not info["agent_delivered"][rid] for rid in agent_ids],
+        dtype=torch.bool, device=obs_tensor.device
+    )
     with torch.no_grad():
-
-        actions, log_probs, entropy = (
-            actor.select_action(obs_tensor)
-        )
-
+        actions = torch.zeros(len(agent_ids), dtype=torch.long, device=obs_tensor.device)
+        if active_mask.any():
+            actions[active_mask] = actor.select_action(obs_tensor[active_mask])[0]
+        # Store log probabilities for the actual actions; inactive entries
+        # are retained for shape consistency but excluded from PPO.
+        log_probs, _ = actor.evaluate_actions(obs_tensor, actions)
         value = critic(state_tensor)
 
     action_dict = {
@@ -102,9 +106,14 @@ while not env.is_done():
         value=value,
         next_value=next_value,
         terminated=terminated,
-        truncated=truncated
+        truncated=truncated,
+        active_mask=active_mask
     )
 
+    # Delivery-causing transitions must remain active.
+    for i, rid in enumerate(agent_ids):
+        if not info["agent_delivered"][rid] and next_info["agent_delivered"][rid]:
+            assert active_mask[i]
     observations = next_observations
     info = next_info
 
@@ -117,6 +126,11 @@ advantages, returns = (
 data = buffer.get_tensors()
 
 # Verify collected experiences
+assert data["active_masks"].dtype == torch.bool
+assert data["active_masks"].shape == data["actions"].shape
+assert (data["actions"][~data["active_masks"]] == 0).all()
+assert data["active_masks"][0].all()
+assert not (data["active_masks"][1:] & ~data["active_masks"][:-1]).any()
 assert len(buffer) == info["step"]
 
 assert torch.isfinite(

@@ -55,8 +55,8 @@ class ObservationBuilder:
 
                     continue
 
-                # Storage racks
-                if (gx, gy) in env.walls:
+                # Storage racks and unassigned pending packages
+                if env.is_obstacle((gx, gy), robot_id):
 
                     obstacles[row, col] = 1.0
 
@@ -186,7 +186,8 @@ class ObservationBuilder:
                 min(robot.idle_steps, 10) / 10.0
             ])
 
-        # Global obstacle map
+        # Global static obstacle map. Pending packages are encoded
+        # by each robot's current target and task state.
         obstacle_map = np.zeros(
             (env.height, env.width),
             dtype=np.float32

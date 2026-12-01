@@ -52,7 +52,7 @@ def find_next_action(env, robot_id):
             ):
                 continue
 
-            if next_position in env.walls:
+            if env.is_obstacle(next_position, robot_id):
                 continue
 
             if next_position in occupied:
@@ -152,121 +152,6 @@ def demo_actions(env, coordinator):
         safe_actions[robot_id] = action
 
     return safe_actions
-
-    # Phase 2: Normal simultaneous movement
-    reserved_cells = set()
-
-    offset = env.step_count % len(active_robots)
-
-    priority_order = (
-        active_robots[offset:]
-        + active_robots[:offset]
-    )
-
-    for robot_id in priority_order:
-
-        robot = env.robots[robot_id]
-
-        action = find_next_action(
-            env, robot_id
-        )
-
-        x, y = robot.position
-        dx, dy = env.actions[action]
-
-        next_position = (x + dx, y + dy)
-
-        if next_position in reserved_cells:
-            continue
-
-        actions[robot_id] = action
-
-        reserved_cells.add(next_position)
-
-    return actions
-
-
-    # Normal simultaneous movement
-    reserved_cells = set()
-
-    # Rotate priority to improve fairness
-    if active_robots:
-
-        offset = (
-            env.step_count % len(active_robots)
-        )
-
-        active_robots = (
-            active_robots[offset:]
-            + active_robots[:offset]
-        )
-
-    for robot_id in active_robots:
-
-        robot = env.robots[robot_id]
-
-        action = find_next_action(
-            env, robot_id
-        )
-
-        x, y = robot.position
-        dx, dy = env.actions[action]
-
-        next_position = (x + dx, y + dy)
-
-        # Prevent multiple robots from selecting
-        # the same destination cell
-        if next_position in reserved_cells:
-            continue
-
-        actions[robot_id] = action
-
-        reserved_cells.add(next_position)
-
-    return actions
-
-
-    # Normal simultaneous movement
-    reserved_cells = set()
-
-    # Rotate priority to improve fairness
-    if active_robots:
-
-        offset = (
-            env.step_count % len(active_robots)
-        )
-
-        active_robots = (
-            active_robots[offset:]
-            + active_robots[:offset]
-        )
-
-    for robot_id in active_robots:
-
-        robot = env.robots[robot_id]
-
-        action = find_next_action(
-            env, robot_id
-        )
-
-        x, y = robot.position
-        dx, dy = env.actions[action]
-
-        next_position = (x + dx, y + dy)
-
-        # Prevent multiple robots from selecting
-        # the same destination cell
-        if next_position in reserved_cells:
-            continue
-
-        actions[robot_id] = action
-
-        reserved_cells.add(next_position)
-
-    return actions
-
-
-
 
 
 def random_actions(env):

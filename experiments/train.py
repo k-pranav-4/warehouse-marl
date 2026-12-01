@@ -45,18 +45,19 @@ def collect_episode(env, mappo, buffer):
             device=mappo.device
         )
 
-        # Select actions using the current policy
+        # Capture activity BEFORE the transition, including delivery actions.
+        active_mask = torch.tensor(
+            [not info["agent_delivered"][rid] for rid in agent_ids],
+            dtype=torch.bool, device=obs_tensor.device
+        )
         with torch.no_grad():
-
-            actions, log_probs, entropy = (
-                mappo.actor.select_action(
-                    obs_tensor
-                )
-            )
-
-            value = mappo.critic(
-                state_tensor
-            )
+            actions = torch.zeros(len(agent_ids), dtype=torch.long, device=obs_tensor.device)
+            if active_mask.any():
+                actions[active_mask] = mappo.actor.select_action(obs_tensor[active_mask])[0]
+            # Store log probabilities for the actual actions; inactive entries
+            # are retained for shape consistency but excluded from PPO.
+            log_probs, _ = mappo.actor.evaluate_actions(obs_tensor, actions)
+            value = mappo.critic(state_tensor)
 
         action_dict = {
             robot_id: int(actions[i].item())
@@ -108,7 +109,8 @@ def collect_episode(env, mappo, buffer):
             value=value,
             next_value=next_value,
             terminated=terminated,
-            truncated=truncated
+            truncated=truncated,
+            active_mask=active_mask
         )
 
         observations = next_observations
@@ -222,7 +224,10 @@ def train(args):
 
         "reward_type": "mean_team_reward",
 
-        "safety_shield": False
+        "safety_shield": False,
+        "active_agent_masking": True,
+        "dynamic_package_obstacles": True,
+        "completed_robot_stationary": True
     }
 
     # Separate experiment outputs
@@ -310,6 +315,7 @@ def train(args):
     collision_history = []
 
     total_steps = 0
+    total_active_decisions = 0
 
     start_time = time.perf_counter()
 
@@ -375,6 +381,7 @@ def train(args):
             )
 
             total_steps += info["step"]
+            total_active_decisions += metrics["active_agent_transitions"]
 
             reward_history.append(
                 total_reward
@@ -428,6 +435,7 @@ def train(args):
                 "agent_decisions":
                     total_steps * env.num_agents,
 
+                "active_agent_decisions": total_active_decisions,
                 "total_reward": total_reward,
 
                 "mean_team_reward":
@@ -554,6 +562,7 @@ def train(args):
     print("-" * 65)
 
     print("Episodes:", args.episodes)
+    print("Total active agent decisions:", total_active_decisions)
 
     print(
         "Total environment steps:",

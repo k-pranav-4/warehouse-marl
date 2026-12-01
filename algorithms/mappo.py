@@ -98,6 +98,7 @@ class MAPPO:
 
         actions = data["actions"]
         old_log_probs = data["old_log_probs"]
+        active_masks = data["active_masks"]
 
         advantages = data["advantages"]
         returns = data["returns"]
@@ -115,6 +116,8 @@ class MAPPO:
         }
 
         batch_weights = []
+        actor_weights = []
+        actor_keys = {"actor_loss", "entropy", "approx_kl", "clip_fraction", "actor_grad_norm"}
 
         # Reuse this on-policy rollout for
         # a limited number of PPO epochs.
@@ -165,54 +168,44 @@ class MAPPO:
                 # 1. ACTOR OPTIMIZATION
                 # ==========================
 
-                new_log_probs, entropy = (
-                    self.actor.evaluate_actions(
-                        batch_observations,
-                        batch_actions
+                mask = active_masks[batch_indices]
+                active_count = int(mask.sum().item())
+                # Filter before evaluating the Actor, so inactive entries
+                # cannot affect gradients or policy diagnostics.
+                if active_count:
+                    new_log_probs, entropy = self.actor.evaluate_actions(
+                        batch_observations[mask], batch_actions[mask]
                     )
-                )
-
-                log_ratios = (
-                    new_log_probs
-                    - batch_old_log_probs
-                )
-
-                ratios = torch.exp(log_ratios)
-
-                actor_loss = (
-                    self.clipped_policy_loss(
-                        ratios,
-                        batch_advantages,
-                        self.clip_epsilon
+                    log_ratios = new_log_probs - batch_old_log_probs[mask]
+                    ratios = log_ratios.exp()
+                    active_advantages = batch_advantages.expand_as(mask)[mask]
+                    actor_loss = self.clipped_policy_loss(
+                        ratios, active_advantages, self.clip_epsilon
                     )
-                )
-
-                entropy_mean = entropy.mean()
-
-                policy_loss = (
-                    actor_loss
-                    - self.entropy_coef
-                    * entropy_mean
-                )
-
-                if not torch.isfinite(policy_loss):
-                    raise FloatingPointError(
-                        "Non-finite actor loss"
-                    )
-
-                self.actor_optimizer.zero_grad()
-
-                policy_loss.backward()
-
-                actor_grad_norm = (
-                    torch.nn.utils.clip_grad_norm_(
-                        self.actor.parameters(),
-                        self.max_grad_norm,
+                    entropy_mean = entropy.mean()
+                    policy_loss = actor_loss - self.entropy_coef * entropy_mean
+                    if not torch.isfinite(policy_loss):
+                        raise FloatingPointError("Non-finite actor loss")
+                    self.actor_optimizer.zero_grad(set_to_none=True)
+                    policy_loss.backward()
+                    actor_grad_norm = torch.nn.utils.clip_grad_norm_(
+                        self.actor.parameters(), self.max_grad_norm,
                         error_if_nonfinite=True
                     )
-                )
-
-                self.actor_optimizer.step()
+                    self.actor_optimizer.step()
+                    with torch.no_grad():
+                        approx_kl = ((ratios - 1.0) - log_ratios).mean()
+                        clip_fraction = (torch.abs(ratios - 1.0) > self.clip_epsilon).float().mean()
+                    for key, value in {
+                        "actor_loss": actor_loss, "entropy": entropy_mean,
+                        "approx_kl": approx_kl, "clip_fraction": clip_fraction,
+                        "actor_grad_norm": actor_grad_norm
+                    }.items():
+                        metrics[key].append(value.item())
+                    actor_weights.append(active_count)
+                else:
+                    # Skip Adam entirely, including momentum updates.
+                    self.actor_optimizer.zero_grad(set_to_none=True)
 
                 # ==========================
                 # 2. CRITIC OPTIMIZATION
@@ -255,47 +248,8 @@ class MAPPO:
                 # 3. TRAINING DIAGNOSTICS
                 # ==========================
 
-                with torch.no_grad():
-
-                    # Approximate KL divergence,
-                    # using pre-update probabilities.
-                    approx_kl = (
-                        (ratios - 1.0)
-                        - log_ratios
-                    ).mean()
-
-                    clip_fraction = (
-                        torch.abs(ratios - 1.0)
-                        > self.clip_epsilon
-                    ).float().mean()
-
-                metrics["actor_loss"].append(
-                    actor_loss.item()
-                )
-
-                metrics["critic_loss"].append(
-                    critic_loss.item()
-                )
-
-                metrics["entropy"].append(
-                    entropy_mean.item()
-                )
-
-                metrics["approx_kl"].append(
-                    approx_kl.item()
-                )
-
-                metrics["clip_fraction"].append(
-                    clip_fraction.item()
-                )
-
-                metrics["actor_grad_norm"].append(
-                    actor_grad_norm.item()
-                )
-
-                metrics["critic_grad_norm"].append(
-                    critic_grad_norm.item()
-                )
+                metrics["critic_loss"].append(critic_loss.item())
+                metrics["critic_grad_norm"].append(critic_grad_norm.item())
 
                 batch_weights.append(
                     len(batch_indices)
@@ -309,9 +263,9 @@ class MAPPO:
             key: float(
                 np.average(
                     values,
-                    weights=batch_weights
+                    weights=actor_weights if key in actor_keys else batch_weights
                 )
-            )
+            ) if values else 0.0
             for key, values in metrics.items()
         }
 
@@ -322,6 +276,9 @@ class MAPPO:
             num_steps * buffer.num_agents
         )
 
+        result["active_agent_transitions"] = int(active_masks.sum().item())
+        result["inactive_agent_transitions"] = result["agent_transitions"] - result["active_agent_transitions"]
+        result["actor_optimizer_steps"] = len(actor_weights)
         result["optimizer_steps"] = len(
             batch_weights
         )

@@ -183,7 +183,11 @@ class WarehouseView:
 
         for robot_id, robot in self.env.robots.items():
 
-            if robot.task_state != "GO_TO_PICKUP":
+            # Only pending physical packages appear on the floor.
+            if (
+                robot.task_state != "GO_TO_PICKUP"
+                or robot.pickup_position is None
+            ):
                 continue
 
             x, y = robot.pickup_position

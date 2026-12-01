@@ -30,6 +30,7 @@ class RolloutBuffer:
 
         self.actions = []
         self.log_probs = []
+        self.active_masks = []
 
         self.individual_rewards = []
         self.team_rewards = []
@@ -70,7 +71,8 @@ class RolloutBuffer:
         value,
         next_value,
         terminated,
-        truncated
+        truncated,
+        active_mask=None
     ):
 
         observations = self.to_numpy(
@@ -92,6 +94,13 @@ class RolloutBuffer:
         rewards = self.to_numpy(
             rewards, np.float32
         )
+
+        # Default preserves compatibility with older synthetic tests.
+        if active_mask is None:
+            active_mask = np.ones(self.num_agents, dtype=np.bool_)
+        active_mask = self.to_numpy(active_mask, np.bool_)
+        if active_mask.shape != (self.num_agents,):
+            raise ValueError("Invalid active mask shape")
 
         # Validate input dimensions
         if observations.shape != (
@@ -145,6 +154,7 @@ class RolloutBuffer:
 
         self.actions.append(actions)
         self.log_probs.append(log_probs)
+        self.active_masks.append(active_mask)
 
         self.individual_rewards.append(rewards)
 
@@ -282,6 +292,10 @@ class RolloutBuffer:
                 np.stack(self.log_probs),
                 dtype=torch.float32,
                 device=device
+            ),
+
+            "active_masks": torch.tensor(
+                np.stack(self.active_masks), dtype=torch.bool, device=device
             ),
 
             "individual_rewards": torch.tensor(

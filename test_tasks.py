@@ -53,17 +53,22 @@ print("Duplicate pickup prevention test passed")
 # Test 6: Complete delivery using valid movements
 # Move robot_3 away from robot_0's delivery cell.
 env.step({"robot_3": 1})
+assert env.robots["robot_3"].position == (10, 9)
 
-# Robot_0 crosses the racks through row 3.
-for _ in range(7):
-    env.step({"robot_0": 2})
+# Avoid all pending packages and storage racks.
+route = [(2, 3), (3, 8), (2, 4), (1, 1)]
 
-# Move robot_3 away from column 10.
-env.step({"robot_3": 4})
-
-# Robot_0 moves down to its destination.
-for _ in range(7):
-    env.step({"robot_0": 3})
+for action, count in route:
+    for _ in range(count):
+        x, y = robot.position
+        dx, dy = env.actions[action]
+        expected = (x + dx, y + dy)
+        assert not env.is_obstacle(expected, "robot_0")
+        env.step({"robot_0": action})
+        assert robot.position == expected, (
+            f"Movement blocked: expected {expected}, "
+            f"got {robot.position}"
+        )
 
 assert robot.position == robot.goal
 assert robot.delivered is True

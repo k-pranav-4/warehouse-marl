@@ -29,3 +29,6 @@ tensorboard/
 
 # Python test cache
 .pytest_cache/
+
+# Experiment archives
+mappo_*_results.zip
