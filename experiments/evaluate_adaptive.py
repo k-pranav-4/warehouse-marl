@@ -12,9 +12,9 @@ from environment.adaptive_coordination import AdaptiveCoordinator, METRICS as CO
 from experiments.evaluate_mappo import layout, load_model, policy_actions, SAFETY, aggregate, save_csv
 
 
-def run_episode(actor, mode, seed, episode, max_steps, enabled, greedy, trace=None, scenario="original", variant="E5"):
+def run_episode(actor, mode, seed, episode, max_steps, enabled, greedy, trace=None, scenario="original", variant="E5", env_factory=None):
     random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
-    rl = build_scenario(scenario, max_steps=max_steps, observation_mode=mode)
+    rl = (env_factory or build_scenario)(scenario, max_steps=max_steps, observation_mode=mode)
     env = rl.env
     env.navigation_reward_mode = 'manhattan'
     obs, info = rl.reset()
