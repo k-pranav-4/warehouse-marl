@@ -144,8 +144,7 @@ def main():
     args = parser.parse_args()
 
     torch.set_num_threads(1)
-
-    torch.manual_seed(args.seed)
+    torch.use_deterministic_algorithms(True)
 
     MAX_STEPS = 200
 
@@ -159,9 +158,12 @@ def main():
     print("Observation mode:", observation_mode, rl_env.observation_size)
 
     actor = load_actor(
-        args.checkpoint,
-        rl_env, checkpoint=checkpoint
+    args.checkpoint,
+    rl_env, checkpoint=checkpoint
     )
+
+    # Match frozen-policy evaluation seed initialization
+    torch.manual_seed(args.seed)
 
     observations, info = rl_env.reset()
 
