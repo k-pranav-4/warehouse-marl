@@ -11,13 +11,10 @@ from environment.rl_env import WarehouseRLEnv
 from visualization.warehouse_view import WarehouseView
 
 
-def load_actor(checkpoint_path, env):
+def load_actor(checkpoint_path, env, checkpoint=None):
 
-    checkpoint = torch.load(
-        checkpoint_path,
-        map_location="cpu",
-        weights_only=True
-    )
+    if checkpoint is None:
+        checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
 
     if checkpoint["observation_size"] != env.observation_size:
 
@@ -70,7 +67,8 @@ def mappo_actions(
     actor,
     observations,
     agent_ids,
-    deterministic=False
+    deterministic=False,
+    agent_delivered=None
 ):
 
     obs_tensor = torch.tensor(
@@ -83,10 +81,13 @@ def mappo_actions(
 
     with torch.no_grad():
 
-        actions, _, _ = actor.select_action(
-            obs_tensor,
-            deterministic=deterministic
-        )
+        if agent_delivered is None:
+            active = torch.ones(len(agent_ids), dtype=torch.bool)
+        else:
+            active = torch.tensor([not agent_delivered[r] for r in agent_ids], dtype=torch.bool)
+        actions = torch.zeros(len(agent_ids), dtype=torch.long)
+        if active.any():
+            actions[active] = actor.select_action(obs_tensor[active], deterministic=deterministic)[0]
 
     return {
         robot_id: int(actions[i].item())
@@ -148,13 +149,18 @@ def main():
 
     MAX_STEPS = 200
 
-    rl_env = WarehouseRLEnv(
-        max_steps=MAX_STEPS
-    )
+    checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
+    observation_mode = checkpoint.get("config", {}).get("observation_mode")
+    if observation_mode is None:
+        observation_mode = {63: "local", 68: "navigation"}.get(checkpoint["observation_size"])
+    if observation_mode not in ("local", "navigation"):
+        raise ValueError("Unsupported checkpoint observation mode")
+    rl_env = WarehouseRLEnv(max_steps=MAX_STEPS, observation_mode=observation_mode)
+    print("Observation mode:", observation_mode, rl_env.observation_size)
 
     actor = load_actor(
         args.checkpoint,
-        rl_env
+        rl_env, checkpoint=checkpoint
     )
 
     observations, info = rl_env.reset()
@@ -275,7 +281,8 @@ def main():
                     actor,
                     observations,
                     rl_env.agent_ids,
-                    deterministic
+                    deterministic,
+                    agent_delivered=info["agent_delivered"]
                 )
 
                 (

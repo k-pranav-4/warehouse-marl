@@ -4,14 +4,14 @@ from environment.warehouse import Warehouse
 
 class WarehouseRLEnv:
 
-    def __init__(self, max_steps=200):
+    def __init__(self, max_steps=200, observation_mode="local"):
 
         if max_steps <= 0:
             raise ValueError(
                 "max_steps must be positive"
             )
 
-        self.env = Warehouse()
+        self.env = Warehouse(observation_mode=observation_mode)
 
         self.max_steps = max_steps
 

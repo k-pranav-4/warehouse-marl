@@ -1,16 +1,23 @@
 
 import numpy as np
 
+from environment.navigation import shortest_path_distance
+
 
 class ObservationBuilder:
 
-    def __init__(self, radius=2):
+    def __init__(self, radius=2, observation_mode="local"):
+
+        if observation_mode not in ("local", "navigation"):
+            raise ValueError("Unknown observation mode")
+        self.observation_mode = observation_mode
 
         self.radius = radius
         self.view_size = 2 * radius + 1
 
         self.observation_size = (
             13 + 2 * self.view_size ** 2
+            + (5 if observation_mode == "navigation" else 0)
         )
 
     def get_local_maps(self, env, robot_id):
@@ -66,6 +73,39 @@ class ObservationBuilder:
                     robots[row, col] = 1.0
 
         return obstacles, robots
+
+    def get_navigation_features(self, env, robot_id):
+        """Distance and directional progress, ignoring transient robot occupancy."""
+        robot = env.robots[robot_id]
+        if robot.delivered:
+            return np.zeros(5, dtype=np.float32)
+
+        target = robot.get_current_target()
+        obstacles = frozenset(env.walls | env.get_package_obstacles(robot_id))
+        limit = env.width * env.height
+
+        def distance(position):
+            return shortest_path_distance(
+                position, target, env.width, env.height, obstacles
+            )
+
+        current = distance(robot.position)
+        features = [current / limit]
+        x, y = robot.position
+        for action in (1, 2, 3, 4):
+            dx, dy = env.actions[action]
+            candidate = (x + dx, y + dy)
+            if (not (0 <= candidate[0] < env.width
+                     and 0 <= candidate[1] < env.height)
+                    or candidate in obstacles):
+                features.append(0.0)
+                continue
+            next_distance = distance(candidate)
+            if current == limit or next_distance == limit:
+                features.append(0.0)
+            else:
+                features.append(float(np.clip(current - next_distance, -1, 1)))
+        return np.asarray(features, dtype=np.float32)
 
     def get_observation(self, env, robot_id):
 
@@ -127,6 +167,10 @@ class ObservationBuilder:
             robots.flatten()
         ])
 
+        if self.observation_mode == "navigation":
+            observation = np.concatenate([
+                observation, self.get_navigation_features(env, robot_id)
+            ])
         return observation.astype(np.float32)
 
     def get_all_observations(self, env):

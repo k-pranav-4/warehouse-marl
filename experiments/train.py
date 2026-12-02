@@ -225,6 +225,7 @@ def train(args):
         "reward_type": "mean_team_reward",
 
         "navigation_reward_mode": args.reward_shaping,
+        "observation_mode": args.observation_mode,
 
         "safety_shield": False,
         "active_agent_masking": True,
@@ -277,7 +278,8 @@ def train(args):
         )
 
     env = WarehouseRLEnv(
-        max_steps=args.max_steps
+        max_steps=args.max_steps,
+        observation_mode=args.observation_mode
     )
     env.env.navigation_reward_mode = (
         config["navigation_reward_mode"]
@@ -333,6 +335,7 @@ def train(args):
     )
     print("-" * 65)
 
+    print("Observation mode:", config["observation_mode"], env.observation_size)
     print("Device:", mappo.device)
     print("Episodes:", args.episodes)
     print("Maximum steps:", args.max_steps)
@@ -663,6 +666,7 @@ def main():
         default="manhattan",
         help="Navigation distance used for progress rewards"
     )
+    parser.add_argument("--observation-mode", choices=["local", "navigation"], default="local")
     args = parser.parse_args()
 
     if min(

@@ -5,7 +5,7 @@ from environment.navigation import shortest_path_distance
 
 class Warehouse:
 
-    def __init__(self):
+    def __init__(self, observation_mode="local"):
 
         # Warehouse dimensions
         self.width = 12
@@ -89,7 +89,7 @@ class Warehouse:
         self.episode_reward = 0.0
         # Observation system
         self.observation_builder = ObservationBuilder(
-            radius=2
+            radius=2, observation_mode=observation_mode
         )
 
         self.observation_size = (
