@@ -1,0 +1,390 @@
+{
+  "checkpoint": {
+    "path": "checkpoints/mappo_500_navigation_seed42/final.pt",
+    "sha256": "87face06c5a78ca4baf0248196e177faa89ea3f1bdbbead0f4a342a4e46dc9ba",
+    "episode": 500,
+    "config": {
+      "episodes": 500,
+      "max_steps": 200,
+      "seed": 42,
+      "threads": 1,
+      "hidden_size": 128,
+      "actor_lr": 0.0003,
+      "critic_lr": 0.0003,
+      "gamma": 0.99,
+      "gae_lambda": 0.95,
+      "clip_epsilon": 0.2,
+      "entropy_coef": 0.01,
+      "value_loss_coef": 0.5,
+      "update_epochs": 4,
+      "minibatch_size": 64,
+      "max_grad_norm": 0.5,
+      "checkpoint_interval": 50,
+      "device": "cpu",
+      "reward_type": "mean_team_reward",
+      "navigation_reward_mode": "bfs",
+      "observation_mode": "navigation",
+      "safety_shield": false,
+      "active_agent_masking": true,
+      "dynamic_package_obstacles": true,
+      "completed_robot_stationary": true
+    },
+    "observation_mode": "navigation"
+  },
+  "layout": {
+    "width": 12,
+    "height": 12,
+    "walls": [
+      [
+        4,
+        1
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        4,
+        4
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        4,
+        6
+      ],
+      [
+        4,
+        7
+      ],
+      [
+        4,
+        9
+      ],
+      [
+        4,
+        10
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        7,
+        2
+      ],
+      [
+        7,
+        4
+      ],
+      [
+        7,
+        5
+      ],
+      [
+        7,
+        6
+      ],
+      [
+        7,
+        7
+      ],
+      [
+        7,
+        9
+      ],
+      [
+        7,
+        10
+      ]
+    ],
+    "robots": {
+      "robot_0": {
+        "start": [
+          1,
+          1
+        ],
+        "pickup": [
+          3,
+          3
+        ],
+        "goal": [
+          10,
+          10
+        ]
+      },
+      "robot_1": {
+        "start": [
+          1,
+          10
+        ],
+        "pickup": [
+          3,
+          8
+        ],
+        "goal": [
+          10,
+          1
+        ]
+      },
+      "robot_2": {
+        "start": [
+          10,
+          1
+        ],
+        "pickup": [
+          8,
+          3
+        ],
+        "goal": [
+          1,
+          10
+        ]
+      },
+      "robot_3": {
+        "start": [
+          10,
+          10
+        ],
+        "pickup": [
+          8,
+          8
+        ],
+        "goal": [
+          1,
+          1
+        ]
+      }
+    },
+    "actions": {
+      "0": [
+        0,
+        0
+      ],
+      "1": [
+        0,
+        -1
+      ],
+      "2": [
+        1,
+        0
+      ],
+      "3": [
+        0,
+        1
+      ],
+      "4": [
+        -1,
+        0
+      ]
+    }
+  },
+  "pedestrian_route": [
+    [
+      5,
+      0
+    ],
+    [
+      5,
+      1
+    ],
+    [
+      5,
+      2
+    ],
+    [
+      5,
+      3
+    ],
+    [
+      5,
+      4
+    ],
+    [
+      5,
+      5
+    ],
+    [
+      5,
+      6
+    ],
+    [
+      5,
+      7
+    ],
+    [
+      5,
+      8
+    ],
+    [
+      5,
+      9
+    ],
+    [
+      5,
+      10
+    ],
+    [
+      5,
+      11
+    ],
+    [
+      5,
+      10
+    ],
+    [
+      5,
+      9
+    ],
+    [
+      5,
+      8
+    ],
+    [
+      5,
+      7
+    ],
+    [
+      5,
+      6
+    ],
+    [
+      5,
+      5
+    ],
+    [
+      5,
+      4
+    ],
+    [
+      5,
+      3
+    ],
+    [
+      5,
+      2
+    ],
+    [
+      5,
+      1
+    ]
+  ],
+  "phases": [
+    12,
+    10,
+    18,
+    1,
+    15,
+    21,
+    6,
+    21,
+    11,
+    13,
+    18,
+    6,
+    12,
+    10,
+    5,
+    12,
+    6,
+    9,
+    17,
+    17,
+    10,
+    4,
+    13,
+    3,
+    0,
+    0,
+    2,
+    10,
+    12,
+    2,
+    15,
+    11,
+    18,
+    9,
+    10,
+    16,
+    4,
+    13,
+    6,
+    14,
+    4,
+    10,
+    5,
+    15,
+    2,
+    11,
+    7,
+    7,
+    14,
+    1,
+    0,
+    12,
+    15,
+    6,
+    3,
+    2,
+    1,
+    20,
+    6,
+    20,
+    5,
+    11,
+    7,
+    9,
+    6,
+    12,
+    15,
+    11,
+    21,
+    21,
+    0,
+    14,
+    12,
+    14,
+    16,
+    3,
+    2,
+    0,
+    4,
+    14,
+    2,
+    21,
+    10,
+    21,
+    8,
+    4,
+    16,
+    9,
+    18,
+    21,
+    10,
+    7,
+    11,
+    17,
+    5,
+    6,
+    13,
+    10,
+    16,
+    10
+  ],
+  "action_seed": 27000,
+  "pedestrian_seed": 17000,
+  "max_steps": 200,
+  "variants": [
+    "E4",
+    "E8",
+    "E8-P"
+  ],
+  "greedy": true,
+  "prediction": "exact deterministic patrol next cell; global current state",
+  "contact_model": "synchronous linear point agents; stop on first contact",
+  "near_miss_threshold_cells": 1,
+  "torch_version": "2.15.0+cpu",
+  "numpy_version": "2.5.5"
+}
